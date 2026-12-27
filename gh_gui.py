@@ -275,6 +275,7 @@ if __name__ == "__main__":
                 self._gio.send_io_command('HEATER:SCHED_CLEAR',0)  #clear existing schedule
                 for s in sched:
                     self._gio.send_io_command('HEATER:SCHED_ADD',','.join(map(str,s)))  #convert to csv lines and send to heater thread
+                self._gh_config.save_heater_schedule(sched)
 
             
             
@@ -358,6 +359,7 @@ if __name__ == "__main__":
                 self._gio.send_io_command('LIGHT_CTRL:SCHED_CLEAR',0)  #clear existing schedule
                 for s in sched:
                     self._gio.send_io_command('LIGHT_CTRL:SCHED_ADD',','.join(map(str,s)))  #convert to csv lines and send to heater thread
+                self._gh_config.save_lighting_schedule(sched)
             
         def delete_line(self):
             self.s1.delete_current_line()

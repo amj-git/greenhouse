@@ -28,6 +28,7 @@ from kivy.logger import Logger
 from kivy.properties import ObjectProperty, StringProperty, ListProperty, \
 BooleanProperty, NumericProperty, DictProperty
 import importlib
+import json
 
 fsize1='22sp'
 
@@ -163,6 +164,21 @@ class gh_SettingSidebarLabel(SettingSidebarLabel):
 #END SETTINGS GUI DEFINITIONS------------------------
 
 #START CONFIG FUNCTIONS---------------------------
+DEFAULT_HEATER_SCHEDULE = [
+    [10.5, 0, 0, 8, 0],
+    [14.5, 8, 0, 19, 30],
+    [20.0, 19, 30, 20, 30],
+    [10.5, 20, 30, 23, 59],
+]
+
+DEFAULT_LIGHTING_SCHEDULE = [
+    [2000, 6, 0, 7, 0],
+    [4000, 7, 0, 8, 0],
+    [5000, 8, 0, 18, 0],
+    [3500, 18, 0, 19, 0],
+    [1000, 19, 0, 19, 30],
+]
+
 #example of how to dynamically provide options
 def get_test_options():
     op=['option 1','option 2','option 3']
@@ -188,13 +204,15 @@ class gh_config:
         self._config.setdefaults('Heater', {
                                 'BOOST_MINUTES':'60',
                                 'BOOST_TARGET':'20',
-                                'MODE':'AUTO'
+                                'MODE':'AUTO',
+                                'SCHEDULE':json.dumps(DEFAULT_HEATER_SCHEDULE)
                                 })
         
         self._config.setdefaults('Lighting', {
                                 'BOOST_MINUTES':'30',
                                 'BOOST_TARGET':'10000',
-                                'MODE':'AUTO'
+                                'MODE':'AUTO',
+                                'SCHEDULE':json.dumps(DEFAULT_LIGHTING_SCHEDULE)
                                 })
         
         
@@ -202,8 +220,10 @@ class gh_config:
     def push_all_config(self):
         self.push_heater_config()
         self.push_heater_mode()
+        self.push_heater_schedule()
         self.push_lighting_config()
         self.push_lighting_mode()
+        self.push_lighting_schedule()
         
     def push_heater_config(self):
         boost_params=str(self._config.getfloat('Heater','BOOST_TARGET'))
@@ -222,6 +242,54 @@ class gh_config:
     def push_lighting_mode(self):
         mode=self._config.get('Lighting','MODE')
         self._gio.send_io_command('LIGHT_CTRL:MODE',mode)  #command,data        
+
+    def _get_schedule(self, section, default_schedule):
+        raw = self._config.get(section, 'SCHEDULE')
+        try:
+            parsed = json.loads(raw)
+        except (ValueError, TypeError):
+            return [list(peg) for peg in default_schedule]
+        if not isinstance(parsed, list):
+            return [list(peg) for peg in default_schedule]
+        normalized = []
+        try:
+            for peg in parsed:
+                if not isinstance(peg, list) or len(peg) != 5:
+                    return [list(p) for p in default_schedule]
+                normalized.append([
+                    float(peg[0]),
+                    int(peg[1]),
+                    int(peg[2]),
+                    int(peg[3]),
+                    int(peg[4]),
+                ])
+        except (ValueError, TypeError):
+            return [list(p) for p in default_schedule]
+        return normalized
+
+    def _save_schedule(self, section, sched):
+        normalized = [
+            [float(peg[0]), int(peg[1]), int(peg[2]), int(peg[3]), int(peg[4])]
+            for peg in sched
+        ]
+        self._config.set(section, 'SCHEDULE', json.dumps(normalized))
+        self._config.write()
+
+    def save_heater_schedule(self, sched):
+        self._save_schedule('Heater', sched)
+
+    def save_lighting_schedule(self, sched):
+        self._save_schedule('Lighting', sched)
+
+    def push_heater_schedule(self):
+        self._gio.send_io_command('HEATER:SCHED_CLEAR', 0)
+        for peg in self._get_schedule('Heater', DEFAULT_HEATER_SCHEDULE):
+            self._gio.send_io_command('HEATER:SCHED_ADD', ','.join(map(str, peg)))
+
+    def push_lighting_schedule(self):
+        self._gio.send_io_command('LIGHT_CTRL:SCHED_CLEAR', 0)
+        for peg in self._get_schedule('Lighting', DEFAULT_LIGHTING_SCHEDULE):
+            self._gio.send_io_command('LIGHT_CTRL:SCHED_ADD', ','.join(map(str, peg)))
         
         
     def build_settings(self,settings):
